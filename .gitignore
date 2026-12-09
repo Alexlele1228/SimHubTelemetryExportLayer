@@ -53,3 +53,12 @@ dkms.conf
 
 # debug information files
 *.dwo
+
+# .NET and Visual Studio
+[Bb]in/
+[Oo]bj/
+.vs/
+*.csproj.user
+*.suo
+
+/demo

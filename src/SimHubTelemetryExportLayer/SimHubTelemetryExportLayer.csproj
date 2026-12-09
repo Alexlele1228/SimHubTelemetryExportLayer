@@ -1,0 +1,51 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net48</TargetFramework>
+    <SimHubDir Condition="'$(SimHubDir)' == '' and '$(OS)' == 'Windows_NT'">$(MSBuildProgramFiles32)\SimHub</SimHubDir>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="SimHub.Plugins">
+      <HintPath>$(SimHubDir)/SimHub.Plugins.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="GameReaderCommon">
+      <HintPath>$(SimHubDir)/GameReaderCommon.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="SimHub.Logging">
+      <HintPath>$(SimHubDir)/SimHub.Logging.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="log4net">
+      <HintPath>$(SimHubDir)/log4net.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="InputManagerCS" Condition="Exists('$(SimHubDir)/InputManagerCS.dll')">
+      <HintPath>$(SimHubDir)/InputManagerCS.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="System.Xaml" />
+  </ItemGroup>
+
+  <Target Name="CheckSimHubReferences" BeforeTargets="ResolveAssemblyReferences"
+          Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="'$(SimHubDir)' == '' or !Exists('$(SimHubDir)/SimHub.Plugins.dll') or !Exists('$(SimHubDir)/GameReaderCommon.dll')"
+           Text="SimHub SDK references not found in '$(SimHubDir)'. Set -p:SimHubDir to the folder containing SimHub.Plugins.dll and GameReaderCommon.dll." />
+    <Error Condition="!Exists('$(SimHubDir)/SimHub.Logging.dll') or !Exists('$(SimHubDir)/log4net.dll')"
+           Text="SimHub logging references not found in '$(SimHubDir)'. Set -p:SimHubDir to the folder containing SimHub.Logging.dll and log4net.dll." />
+  </Target>
+
+  <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToSimHub)' == 'true'">
+    <Error Condition="!Exists('$(SimHubDir)/SimHubWPF.exe')"
+           Text="Set SimHubDir to the SimHub installation folder to deploy this plugin." />
+    <ItemGroup>
+      <PluginOutput Include="$(TargetPath)" />
+      <PluginOutput Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
+    </ItemGroup>
+    <Copy SourceFiles="@(PluginOutput)" DestinationFolder="$(SimHubDir)" SkipUnchangedFiles="true" />
+  </Target>
+</Project>

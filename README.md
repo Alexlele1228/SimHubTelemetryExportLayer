@@ -26,16 +26,18 @@ dotnet run --project demo/TelemetryDemo
 
 ## 在 Windows 编译并部署
 
-安装 SimHub 和 .NET Framework 4.8 Developer Pack。可以用 Visual Studio 2022 的“.NET 桌面开发”工作负载打开解决方案，也可以用 .NET SDK 在 PowerShell 执行下列命令。
+安装 SimHub 和 .NET Framework 4.8 Developer Pack。首次配置时，把仓库根目录的 `.env.example` 复制为 `.env`，将 `SIMHUB_DIR` 设置为 `SimHubWPF.exe` 所在目录，例如 `SIMHUB_DIR=D:\SimHub`。路径里可以有空格，无需加引号。Visual Studio 和命令行构建都读取这个文件，修改后重新加载 Visual Studio 项目即可。
+
+用 Visual Studio 2022 的“.NET 桌面开发”工作负载打开解决方案，选择 **Release** 后生成，也可以用 .NET SDK 在 PowerShell 执行下列命令。
 
 ```powershell
 dotnet build .\SimHubTelemetryExportLayer.sln -c Release
 ```
 
-默认从 `C:\Program Files (x86)\SimHub` 引用 SDK DLL。关闭 SimHub 后，用下面的命令编译并把插件 DLL 和调试符号复制到安装目录。若安装目录使用默认位置，省略 `SimHubDir` 参数即可。
+关闭 SimHub 后，用下面的命令编译并把插件 DLL 和调试符号复制到 `.env` 中配置的安装目录。
 
 ```powershell
-dotnet build .\SimHubTelemetryExportLayer.sln -c Debug "-p:SimHubDir=D:\Apps\SimHub" -p:DeployToSimHub=true
+dotnet build .\SimHubTelemetryExportLayer.sln -c Debug -p:DeployToSimHub=true
 ```
 
 也可以手动将 `src\SimHubTelemetryExportLayer\bin\Release\net48\SimHubTelemetryExportLayer.dll` 复制到 SimHub 安装目录。若目录写入受限，可用资源管理器完成复制。

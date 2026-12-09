@@ -1,10 +1,13 @@
-<Project Sdk="Microsoft.NET.Sdk">
+<Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="SimHubDir">
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
-    <SimHubDir Condition="'$(SimHubDir)' == '' and '$(OS)' == 'Windows_NT'">$(MSBuildProgramFiles32)\SimHub</SimHubDir>
+    <_SimHubEnvFile>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', '..', '.env'))</_SimHubEnvFile>
+    <SimHubDir />
+    <SimHubDir Condition="Exists('$(_SimHubEnvFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_SimHubEnvFile)')), '(?m)^[ \t]*SIMHUB_DIR[ \t]*=([^\r\n]*)').Groups.get_Item(1).Value.Trim().Trim('&quot;'))</SimHubDir>
   </PropertyGroup>
 
   <ItemGroup>
+    <UpToDateCheckInput Include="$(_SimHubEnvFile)" />
     <Reference Include="SimHub.Plugins">
       <HintPath>$(SimHubDir)/SimHub.Plugins.dll</HintPath>
       <Private>false</Private>
@@ -21,7 +24,7 @@
       <HintPath>$(SimHubDir)/log4net.dll</HintPath>
       <Private>false</Private>
     </Reference>
-    <Reference Include="InputManagerCS" Condition="Exists('$(SimHubDir)/InputManagerCS.dll')">
+    <Reference Include="InputManagerCS" Condition="'$(SimHubDir)' != '' and Exists('$(SimHubDir)/InputManagerCS.dll')">
       <HintPath>$(SimHubDir)/InputManagerCS.dll</HintPath>
       <Private>false</Private>
     </Reference>
@@ -33,15 +36,19 @@
 
   <Target Name="CheckSimHubReferences" BeforeTargets="ResolveAssemblyReferences"
           Condition="'$(DesignTimeBuild)' != 'true'">
-    <Error Condition="'$(SimHubDir)' == '' or !Exists('$(SimHubDir)/SimHub.Plugins.dll') or !Exists('$(SimHubDir)/GameReaderCommon.dll')"
-           Text="SimHub SDK references not found in '$(SimHubDir)'. Set -p:SimHubDir to the folder containing SimHub.Plugins.dll and GameReaderCommon.dll." />
+    <Error Condition="!Exists('$(_SimHubEnvFile)')"
+           Text="Configuration file '$(_SimHubEnvFile)' not found. Copy .env.example to .env and set SIMHUB_DIR." />
+    <Error Condition="'$(SimHubDir)' == ''"
+           Text="Set SIMHUB_DIR in '$(_SimHubEnvFile)' to the SimHub installation folder." />
+    <Error Condition="!Exists('$(SimHubDir)/SimHub.Plugins.dll') or !Exists('$(SimHubDir)/GameReaderCommon.dll')"
+           Text="SimHub SDK references not found in '$(SimHubDir)'. Set SIMHUB_DIR in .env to the folder containing SimHub.Plugins.dll and GameReaderCommon.dll." />
     <Error Condition="!Exists('$(SimHubDir)/SimHub.Logging.dll') or !Exists('$(SimHubDir)/log4net.dll')"
-           Text="SimHub logging references not found in '$(SimHubDir)'. Set -p:SimHubDir to the folder containing SimHub.Logging.dll and log4net.dll." />
+           Text="SimHub logging references not found in '$(SimHubDir)'. Set SIMHUB_DIR in .env to the folder containing SimHub.Logging.dll and log4net.dll." />
   </Target>
 
   <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToSimHub)' == 'true'">
     <Error Condition="!Exists('$(SimHubDir)/SimHubWPF.exe')"
-           Text="Set SimHubDir to the SimHub installation folder to deploy this plugin." />
+           Text="Set SIMHUB_DIR in .env to the folder containing SimHubWPF.exe to deploy this plugin." />
     <ItemGroup>
       <PluginOutput Include="$(TargetPath)" />
       <PluginOutput Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />

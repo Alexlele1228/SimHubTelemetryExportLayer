@@ -47,31 +47,19 @@ namespace SimHubTelemetryExportLayer
         // runs every frame (~60 times per second) — keep it fast
         public void DataUpdate(PluginManager pluginManager, ref GameData data)
         {
+            double? speedKmh = null;
             if (data.GameRunning && data.OldData != null && data.NewData != null)
             {
-                double speedKmh = data.NewData.SpeedKmh;
-                double rpms = data.NewData.Rpms; // Engine RPM
-                double maxRpm = data.NewData.MaxRpm; // Engine redline RPM
-                string gear = data.NewData.Gear; // Current gear ("N", "R", "1"–"8")
-                double throttle = data.NewData.Throttle; // 0.0 – 1.0
-                double brake = data.NewData.Brake;        // 0.0 – 1.0
-                double clutch = data.NewData.Clutch;       // 0.0 – 1.0
-                double steering = data.NewData.Steering;
-                string carModel = data.NewData.CarModel;
-                string trackName = data.NewData.TrackName;
-                int currentLap = data.NewData.CurrentLap;
-                bool isInPit = data.NewData.IsInPit;
-                bool isInMenu = data.NewData.IsInMenu;
-                string sessionType = data.NewData.SessionType; // Race/Qualify/Practice etc.
-                double fuelLevel = data.NewData.FuelLevel;
-                double fuelPercent = data.NewData.FuelPercent;
+                speedKmh = data.NewData.SpeedKmh;
 
-
-                double[] tyreTemperature = data.NewData.TyreTemperature; // Tyre temps (FL, FR, RL, RR)
-                double[] tyrePressure = data.NewData.TyrePressure; // Tyre pressures (FL, FR, RL, RR)
-                double[] brakeTemperature = data.NewData.BrakeTemperature; // Brake temps (FL, FR, RL, RR)
-
-                string gameName = data.GameName;
+                // NewData also exposes Rpms, MaxRpm, Gear, Throttle, Brake, Clutch,
+                // CarModel, TrackName, CurrentLap, SessionType, Fuel, and FuelPercent.
+                // double? steeringInput = data.NewData.SteeringInput;
+                // bool isInPit = data.NewData.IsInPit != 0;
+                // bool isInMenu = data.GameInMenu;
+                // string gameName = data.GameName;
+                // Per-wheel fields use the FrontLeft, FrontRight, RearLeft, and RearRight suffixes.
+                // Examples include TyreTemperatureFrontLeft, TyrePressureFrontLeft, and BrakeTemperatureFrontLeft.
             }
 
             // 1. Detect car/session change
@@ -81,7 +69,8 @@ namespace SimHubTelemetryExportLayer
             // }
 
             // // Detect gear change
-            // if (data.OldData.Gear != data.NewData.Gear)
+            // if (data.OldData.Gear != data.NewData.
+            // Gear)
             // {
             //     // Gear shifted
             // }
@@ -93,9 +82,7 @@ namespace SimHubTelemetryExportLayer
             //     float angularSpeed = (float)rawValue;
             // }
 
-            if(_settings.Enabled) {
-                _logic.Update(speedKmh);
-            }
+            _logic.Update(_settings.Enabled ? speedKmh : null);
         }
 
         // lifecycle save settings, clean up resources

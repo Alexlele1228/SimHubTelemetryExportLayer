@@ -61,4 +61,7 @@ dkms.conf
 *.csproj.user
 *.suo
 
+# Local build configuration
+/.env
+
 /demo

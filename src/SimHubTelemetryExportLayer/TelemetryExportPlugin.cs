@@ -1,3 +1,5 @@
+using System;
+using System.Threading;
 using GameReaderCommon;
 using SimHub.Plugins;
 using System.Windows;
@@ -21,8 +23,13 @@ namespace SimHubTelemetryExportLayer
 
         // Customer class
         private readonly TelemetryLogic _logic = new TelemetryLogic();
+        // exporter
+        private readonly TelemetryExporter _exporter = new TelemetryExporter();
         // Customer class
         private PluginSettings _settings = new PluginSettings();
+        private TelemetryFrame _latestTelemetry;
+
+        public TelemetryFrame LatestTelemetry => Volatile.Read(ref _latestTelemetry);
         public ImageSource PictureIcon => null;
 
         public PluginManager PluginManager { get; set; }
@@ -32,64 +39,47 @@ namespace SimHubTelemetryExportLayer
         public void Init(PluginManager pluginManager)
         {
             _settings = this.ReadCommonSettings<PluginSettings>(SettingsKey, () => new PluginSettings());
+            try
+            {
+                _exporter.InitWebSocket(_settings.WebSocketPort);
+                Logging.Current.Info($"Telemetry Export - Listening on TCP {_exporter.ListeningPort}.");
+            }
+            catch (Exception ex)
+            {
+                Logging.Current.Error($"Telemetry Export - Could not start the WebSocket listener on port {_settings.WebSocketPort}.", ex);
+            }
 
             this.AttachDelegate("HasTelemetry", () => _logic.GetSnapshot().HasTelemetry);
             this.AttachDelegate("SpeedKmh", () => _logic.GetSnapshot().SpeedKmh);
             this.AttachDelegate("PeakSpeedKmh", () => _logic.GetSnapshot().PeakSpeedKmh);
             this.AddAction("ResetPeakSpeed", (action, args) => _logic.ResetPeakSpeed());
-
-            Logging.Current.Info("MyPlugin - Settings loaded successfully.");
-            Logging.Current.Warn("MyPlugin - Unexpected null value for property X.");
-            //Logging.Current.Error("MyPlugin - Failed to parse data file: " + ex.Message);
         }
 
-        // lifecycle called every frame with fresh GameData up to 60Hz
-        // runs every frame (~60 times per second) — keep it fast
         public void DataUpdate(PluginManager pluginManager, ref GameData data)
         {
-            double? speedKmh = null;
-            if (data.GameRunning && data.OldData != null && data.NewData != null)
+            var newData = data.NewData;
+            var frame = _settings.Enabled && data.GameRunning && newData != null
+                ? new TelemetryFrame(newData)
+                : null;
+
+            _logic.Update(frame?.SpeedKmh);
+            _exporter.ExportToWebSocket(frame);
+            var previousFrame = Interlocked.Exchange(ref _latestTelemetry, frame);
+            if (frame == null)
             {
-                speedKmh = data.NewData.SpeedKmh;
-
-                // NewData also exposes Rpms, MaxRpm, Gear, Throttle, Brake, Clutch,
-                // CarModel, TrackName, CurrentLap, SessionType, Fuel, and FuelPercent.
-                // double? steeringInput = data.NewData.SteeringInput;
-                // bool isInPit = data.NewData.IsInPit != 0;
-                // bool isInMenu = data.GameInMenu;
-                // string gameName = data.GameName;
-                // Per-wheel fields use the FrontLeft, FrontRight, RearLeft, and RearRight suffixes.
-                // Examples include TyreTemperatureFrontLeft, TyrePressureFrontLeft, and BrakeTemperatureFrontLeft.
+                _exporter.QueueSnapshotExport(_settings.SnapshotFilePath, previousFrame);
             }
-
-            // 1. Detect car/session change
-            // if (data.OldData.CarModel != data.NewData.CarModel)
-            // {
-            //     // Car has changed — reset computed values
-            // }
-
-            // // Detect gear change
-            // if (data.OldData.Gear != data.NewData.
-            // Gear)
-            // {
-            //     // Gear shifted
-            // }
-
-            // 2. Access raw game data which not exposed by normalized layer
-            // var rawValue = pluginManager.GetPropertyValue("DataCorePlugin.GameRawData.Physics.WheelAngularSpeed01");
-            // if (rawValue != null)
-            // {
-            //     float angularSpeed = (float)rawValue;
-            // }
-
-            _logic.Update(_settings.Enabled ? speedKmh : null);
         }
 
         // lifecycle save settings, clean up resources
         // runs once on shutdown or game switch
         public void End(PluginManager pluginManager)
         {
+            var lastFrame = Interlocked.Exchange(ref _latestTelemetry, null);
+            _exporter.DestroyWebSocket();
             _logic.Update(null);
+            _exporter.QueueSnapshotExport(_settings.SnapshotFilePath, lastFrame);
+            _exporter.FlushSnapshotExports();
             this.SaveCommonSettings(SettingsKey, _settings);
             Logging.Current.Info("MyPlugin - Shutting down");
         }
@@ -97,18 +87,50 @@ namespace SimHubTelemetryExportLayer
         // UI
         public Control GetWPFSettingsControl(PluginManager pluginManager)
         {
-            var enabled = new CheckBox
-            {
-                Content = "Enable telemetry demo",
-                Margin = new Thickness(16)
-            };
+            var enabled = new CheckBox { Content = "Enable telemetry" };
             enabled.SetBinding(CheckBox.IsCheckedProperty, new Binding(nameof(PluginSettings.Enabled))
             {
                 Source = _settings,
                 Mode = BindingMode.TwoWay
             });
 
-            return new UserControl { Content = enabled };
+            var port = new TextBox { Width = 100, HorizontalAlignment = HorizontalAlignment.Left };
+            port.SetBinding(TextBox.TextProperty, new Binding(nameof(PluginSettings.WebSocketPort))
+            {
+                Source = _settings,
+                Mode = BindingMode.TwoWay,
+                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged,
+                ValidatesOnExceptions = true
+            });
+
+            var panel = new StackPanel { Margin = new Thickness(16) };
+            panel.Children.Add(enabled);
+            panel.Children.Add(new TextBlock
+            {
+                Text = "WebSocket port (0 = automatic, restart SimHub to apply)",
+                Margin = new Thickness(0, 12, 0, 4)
+            });
+            panel.Children.Add(port);
+            panel.Children.Add(new TextBlock
+            {
+                Text = _exporter.ListeningPort > 0
+                    ? $"Listening on TCP {_exporter.ListeningPort}"
+                    : "WebSocket listener is stopped"
+            });
+            panel.Children.Add(new TextBlock
+            {
+                Text = "Last-frame JSON file (optional, overwritten when telemetry stops)",
+                Margin = new Thickness(0, 12, 0, 4)
+            });
+            var snapshotFile = new TextBox();
+            snapshotFile.SetBinding(TextBox.TextProperty, new Binding(nameof(PluginSettings.SnapshotFilePath))
+            {
+                Source = _settings,
+                Mode = BindingMode.TwoWay,
+                UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged
+            });
+            panel.Children.Add(snapshotFile);
+            return new UserControl { Content = panel };
         }
     }
 }

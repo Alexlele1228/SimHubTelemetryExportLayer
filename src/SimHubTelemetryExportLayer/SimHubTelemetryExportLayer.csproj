@@ -1,6 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk" TreatAsLocalProperty="SimHubDir">
   <PropertyGroup>
     <TargetFramework>net48</TargetFramework>
+    <CopyLocalLockFileAssemblies>true</CopyLocalLockFileAssemblies>
     <_SimHubEnvFile>$([MSBuild]::NormalizePath('$(MSBuildThisFileDirectory)', '..', '..', '.env'))</_SimHubEnvFile>
     <SimHubDir />
     <SimHubDir Condition="Exists('$(_SimHubEnvFile)')">$([System.Text.RegularExpressions.Regex]::Match($([System.IO.File]::ReadAllText('$(_SimHubEnvFile)')), '(?m)^[ \t]*SIMHUB_DIR[ \t]*=([^\r\n]*)').Groups.get_Item(1).Value.Trim().Trim('&quot;'))</SimHubDir>
@@ -8,6 +9,7 @@
 
   <ItemGroup>
     <UpToDateCheckInput Include="$(_SimHubEnvFile)" />
+    <PackageReference Include="Fleck" Version="1.2.0" />
     <Reference Include="SimHub.Plugins">
       <HintPath>$(SimHubDir)/SimHub.Plugins.dll</HintPath>
       <Private>false</Private>
@@ -22,6 +24,10 @@
     </Reference>
     <Reference Include="log4net">
       <HintPath>$(SimHubDir)/log4net.dll</HintPath>
+      <Private>false</Private>
+    </Reference>
+    <Reference Include="Newtonsoft.Json">
+      <HintPath>$(SimHubDir)/Newtonsoft.Json.dll</HintPath>
       <Private>false</Private>
     </Reference>
     <Reference Include="InputManagerCS" Condition="'$(SimHubDir)' != '' and Exists('$(SimHubDir)/InputManagerCS.dll')">
@@ -44,6 +50,8 @@
            Text="SimHub SDK references not found in '$(SimHubDir)'. Set SIMHUB_DIR in .env to the folder containing SimHub.Plugins.dll and GameReaderCommon.dll." />
     <Error Condition="!Exists('$(SimHubDir)/SimHub.Logging.dll') or !Exists('$(SimHubDir)/log4net.dll')"
            Text="SimHub logging references not found in '$(SimHubDir)'. Set SIMHUB_DIR in .env to the folder containing SimHub.Logging.dll and log4net.dll." />
+    <Error Condition="!Exists('$(SimHubDir)/Newtonsoft.Json.dll')"
+           Text="Newtonsoft.Json.dll not found in '$(SimHubDir)'. Set SIMHUB_DIR in .env to the SimHub installation folder." />
   </Target>
 
   <Target Name="DeployPlugin" AfterTargets="Build" Condition="'$(DeployToSimHub)' == 'true'">
@@ -51,6 +59,7 @@
            Text="Set SIMHUB_DIR in .env to the folder containing SimHubWPF.exe to deploy this plugin." />
     <ItemGroup>
       <PluginOutput Include="$(TargetPath)" />
+      <PluginOutput Include="$(TargetDir)Fleck.dll" />
       <PluginOutput Include="$(TargetDir)$(TargetName).pdb" Condition="Exists('$(TargetDir)$(TargetName).pdb')" />
     </ItemGroup>
     <Copy SourceFiles="@(PluginOutput)" DestinationFolder="$(SimHubDir)" SkipUnchangedFiles="true" />
